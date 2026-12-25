@@ -78,26 +78,12 @@ namespace ed
  * correct one.
  *
  * \param[in] address  The address and port to listen on. It may be set to "0.0.0.0" or "::".
- * \param[in] certificate  The filename to a .pem file.
- * \param[in] private_key  The filename to a .pem file.
- * \param[in] mode  The mode to use to open the connection (PLAIN or SECURE.)
- * \param[in] max_connections  The number of connections to keep in the listen queue.
- * \param[in] reuse_addr  Whether to mark the socket with the SO_REUSEADDR flag.
+ * \param[in] opts  The various options used to setup the server connection.
  */
 tcp_server_connection::tcp_server_connection(
                   addr::addr const & address
-                , std::string const & certificate
-                , std::string const & private_key
-                , mode_t mode
-                , int max_connections
-                , bool reuse_addr)
-    : tcp_bio_server(
-              address
-            , max_connections
-            , reuse_addr
-            , certificate
-            , private_key
-            , mode)
+                , tcp_bio_server_options const & opts)
+    : tcp_bio_server(address, opts)
 {
 }
 

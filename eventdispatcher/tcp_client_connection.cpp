@@ -73,14 +73,12 @@ namespace ed
  * (i.e. [::1]:4040) so we can extract the port safely.
  *
  * \param[in] address  The address of the server to connect to.
- * \param[in] mode  Type of connection: plain or secure.
  * \param[in] opt  Additional options.
  */
 tcp_client_connection::tcp_client_connection(
           addr::addr const & address
-        , mode_t mode
-        , tcp_bio_options const & opt)
-    : tcp_bio_client(address, mode, opt)
+        , tcp_bio_client_options const & opt)
+    : tcp_bio_client(address, opt)
     , f_remote_address(get_client_address())
 {
 }

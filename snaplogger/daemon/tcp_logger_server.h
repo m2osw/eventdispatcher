@@ -42,7 +42,9 @@ public:
     typedef std::shared_ptr<tcp_logger_server>
                                 pointer_t;
 
-                                tcp_logger_server(addr::addr const & listen);
+                                tcp_logger_server(
+                                      addr::addr const & listen
+                                    , ed::tcp_bio_server_options const & opts);
     virtual                     ~tcp_logger_server() override;
 
     // tcp_server_connection implementation

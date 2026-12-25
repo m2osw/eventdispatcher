@@ -40,7 +40,8 @@ class tcp_blocking_client_message_connection
 public:
                                 tcp_blocking_client_message_connection(
                                           addr::addr const & address
-                                        , mode_t mode = mode_t::MODE_PLAIN);
+                                        , tcp_bio_client_options const & opts = tcp_bio_client_options()
+                                        , std::size_t input_buffer_size = 1024);
 
     void                        run();
     void                        peek();

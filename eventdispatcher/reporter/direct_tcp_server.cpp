@@ -40,7 +40,7 @@ namespace reporter
 direct_tcp_server::direct_tcp_server(
           state * s
         , addr::addr const & a)
-    : tcp_server_connection(a, std::string(), std::string())
+    : tcp_server_connection(a, ed::tcp_bio_server_options())
     , f_state(s)
 {
     set_name("drct_tcp_server");

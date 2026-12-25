@@ -44,11 +44,7 @@ public:
 
                                 tcp_server_connection(
                                       addr::addr const & address
-                                    , std::string const & certificate
-                                    , std::string const & private_key
-                                    , mode_t mode = mode_t::MODE_PLAIN
-                                    , int max_connections = -1
-                                    , bool reuse_addr = false);
+                                    , tcp_bio_server_options const & opts);
 
     // connection implementation
     //

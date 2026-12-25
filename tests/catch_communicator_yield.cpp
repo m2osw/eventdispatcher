@@ -146,9 +146,7 @@ private:
 line_test::line_test(addr::addr const & address)
     : tcp_client_buffer_connection(
           address
-        , ed::mode_t::MODE_PLAIN
-        , false
-        , ed::tcp_bio_options())
+        , ed::tcp_bio_client_options())
 {
     set_name("line_test");
     set_event_limit(1);     // this is what will trigger the yield
@@ -283,7 +281,7 @@ void line_server_client::process_line(std::string const & line)
 
 
 line_server::line_server(addr::addr const & address, test_t test)
-    : tcp_server_connection(address, std::string(), std::string())
+    : tcp_server_connection(address, ed::tcp_bio_server_options())
     , f_test(test)
 {
     set_name("line_server");

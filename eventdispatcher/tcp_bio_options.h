@@ -34,6 +34,11 @@
 #define OPENSSL_THREAD_DEFINES
 
 
+// self
+//
+#include    <eventdispatcher/utils.h>
+
+
 // advgetopt
 //
 #include    <advgetopt/utils.h>
@@ -57,20 +62,68 @@ namespace ed
 
 
 
-class tcp_bio_options
+class tcp_bio_options_base
 {
 public:
-    typedef std::uint32_t       ssl_options_t;
-    typedef size_t              verification_depth_t;
+    void                        set_mode(mode_t mode);
+    mode_t                      get_mode() const;
 
-    static constexpr verification_depth_t   MAX_VERIFICATION_DEPTH = 100;
-    static constexpr ssl_options_t          DEFAULT_SSL_OPTIONS = SSL_OP_NO_SSLv2
-                                                                | SSL_OP_NO_SSLv3
-                                                                | SSL_OP_NO_TLSv1
-                                                                | SSL_OP_NO_COMPRESSION;
+    void                        add_alpn(std::string const & protocol, bool mark_as_default = false);
+    void                        clear_alpn();
+    advgetopt::string_list_t const &
+                                get_alpn() const;
+    std::string                 get_alpn_buffer() const;
+    std::string const &         get_default_alpn() const;
 
-                                tcp_bio_options();
+private:
+    mode_t                      f_mode = mode_t::MODE_PLAIN;
+    advgetopt::string_list_t    f_alpn = advgetopt::string_list_t();
+    std::string                 f_default_alpn = std::string();
+};
 
+
+
+class tcp_bio_server_options
+    : public tcp_bio_options_base
+{
+public:
+    void                        set_max_connections(int max);
+    int                         get_max_connections() const;
+
+    void                        set_reuse_addr(bool reuse_addr = true);
+    bool                        get_reuse_addr() const;
+
+    void                        set_reuse_port(bool reuse_port = true);
+    bool                        get_reuse_port() const;
+
+    void                        set_certificate(std::string const & certificate);
+    std::string const &         get_certificate() const;
+    void                        set_private_key(std::string const & private_key);
+    std::string const &         get_private_key() const;
+
+private:
+    int                         f_max_connections = DEFAULT_MAX_CONNECTIONS;
+    bool                        f_reuse_addr = false;
+    bool                        f_reuse_port = false;
+    std::string                 f_certificate = std::string();
+    std::string                 f_private_key = std::string();
+};
+
+
+
+typedef std::uint32_t           ssl_options_t;
+typedef size_t                  verification_depth_t;
+
+constexpr verification_depth_t  MAX_VERIFICATION_DEPTH = 100;
+constexpr ssl_options_t         DEFAULT_SSL_OPTIONS = SSL_OP_NO_SSLv2
+                                                    | SSL_OP_NO_SSLv3
+                                                    | SSL_OP_NO_TLSv1
+                                                    | SSL_OP_NO_COMPRESSION;
+
+class tcp_bio_client_options
+    : public tcp_bio_options_base
+{
+public:
     void                        set_verification_depth(verification_depth_t depth);
     verification_depth_t        get_verification_depth() const;
 
@@ -79,18 +132,15 @@ public:
 
     void                        set_ssl_certificate_path(std::string const path);
     std::string const &         get_ssl_certificate_path() const;
+
     void                        set_keepalive(bool keepalive = true);
     bool                        get_keepalive() const;
 
+    void                        set_non_blocking(bool non_blocking);
+    bool                        get_non_blocking() const;
+
     void                        set_sni(bool sni = true);
     bool                        get_sni() const;
-
-    void                        add_alpn(std::string const & protocol, bool mark_as_default = false);
-    void                        clear_alpn();
-    advgetopt::string_list_t const &
-                                get_alpn() const;
-    std::string                 get_alpn_buffer() const;
-    std::string const &         get_default_alpn() const;
 
     void                        set_host(std::string const & host);
     std::string const &         get_host() const;
@@ -100,9 +150,8 @@ private:
     ssl_options_t               f_ssl_options = DEFAULT_SSL_OPTIONS;
     std::string                 f_ssl_certificate_path = std::string("/etc/ssl/certs");
     bool                        f_keepalive = true;
+    bool                        f_non_blocking = true;
     bool                        f_sni = true;
-    advgetopt::string_list_t    f_alpn = advgetopt::string_list_t();
-    std::string                 f_default_alpn = std::string();
     std::string                 f_host = std::string();
 };
 

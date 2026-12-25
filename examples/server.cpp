@@ -96,7 +96,10 @@ public:
 
     static constexpr int const  DEFAULT_TCP_PORT = 4978;
 
-                                listener(my_daemon * d, addr::addr const & a);
+                                listener(
+                                      my_daemon * d
+                                    , addr::addr const & a
+                                    , ed::tcp_bio_server_options const & o);
                                 listener(listener const &) = delete;
     virtual                     ~listener() override;
 
@@ -316,11 +319,11 @@ void client::msg_quit(ed::message & msg)
 
 
 
-listener::listener(my_daemon * d, addr::addr const & a)
-    : tcp_server_connection(
-            a
-          , std::string()       // no SSL
-          , std::string())
+listener::listener(
+          my_daemon * d
+        , addr::addr const & a
+        , ed::tcp_bio_server_options const & o)
+    : tcp_server_connection(a, o)
     , f_my_daemon(d)
     , f_communicator(ed::communicator::instance())	// see the event dispatcher project
 {
@@ -435,7 +438,10 @@ void my_daemon::setup_listener()
         , DEFAULT_PORT
         , "tcp"));
 
-    f_listener = std::make_shared<listener>(this, addr);
+    ed::tcp_bio_server_options opts;
+    opts.set_reuse_addr();
+
+    f_listener = std::make_shared<listener>(this, addr, opts);
 
     f_communicator->add_connection(f_listener);
 }

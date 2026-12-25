@@ -174,12 +174,13 @@ namespace ed
  * \endcode
  *
  * \param[in] address  The address to connect to.
- * \param[in] mode  The mode used to connect.
+ * \param[in] opts  Various TCP client options.
  */
 tcp_blocking_client_message_connection::tcp_blocking_client_message_connection(
               addr::addr const & address
-            , mode_t const mode)
-    : tcp_client_message_connection(address, mode, true)
+            , tcp_bio_client_options const & opts
+            , std::size_t input_buffer_size)
+    : tcp_client_message_connection(address, opts, input_buffer_size)
 {
 }
 

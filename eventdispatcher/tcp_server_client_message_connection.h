@@ -44,7 +44,9 @@ class tcp_server_client_message_connection
 public:
     typedef std::shared_ptr<tcp_server_client_message_connection>    pointer_t;
 
-                                tcp_server_client_message_connection(tcp_bio_client::pointer_t client);
+                                tcp_server_client_message_connection(
+                                      tcp_bio_client::pointer_t client
+                                    , std::size_t input_buffer_size = 1024);
 
     // connection_with_send_message implementation
     virtual bool                send_message(message & msg, bool cache = false) override;

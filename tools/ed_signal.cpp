@@ -220,7 +220,7 @@ public:
                                     tcp_signal(
                                           ed_signal * parent
                                         , addr::addr const & address
-                                        , ed::mode_t mode);
+                                        , ed::tcp_bio_client_options const & opts);
     virtual                         ~tcp_signal() override;
                                     tcp_signal(tcp_signal const &) = delete;
     tcp_signal &                    operator = (tcp_signal const &) = delete;
@@ -259,8 +259,8 @@ private:
 tcp_signal::tcp_signal(
               ed_signal * parent
             , addr::addr const & address
-            , ed::mode_t mode)
-    : tcp_client_message_connection(address, mode)
+            , ed::tcp_bio_client_options const & opts)
+    : tcp_client_message_connection(address, opts)
     , f_parent(parent)
 {
 }
@@ -457,13 +457,13 @@ int ed_signal::run()
             }
         }
 
-        f_tcp_connection = std::make_shared<tcp_signal>(
-                  this
-                , server
-                , encrypt
-                        ? ed::mode_t::MODE_SECURE
-                        : ed::mode_t::MODE_PLAIN
-            );
+        ed::tcp_bio_client_options opts;
+        if(encrypt)
+        {
+            opts.set_mode(ed::mode_t::MODE_SECURE);
+        }
+
+        f_tcp_connection = std::make_shared<tcp_signal>(this, server, opts);
 
         if(f_opts.is_defined("reply"))
         {

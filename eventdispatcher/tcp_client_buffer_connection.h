@@ -43,9 +43,7 @@ public:
 
                                 tcp_client_buffer_connection(
                                           addr::addr const & address
-                                        , mode_t const mode = mode_t::MODE_PLAIN
-                                        , bool const blocking = false
-                                        , tcp_bio_options const & opt = tcp_bio_options()
+                                        , tcp_bio_client_options const & opt = tcp_bio_client_options()
                                         , std::size_t input_buffer_size = 1024);
 
     bool                        has_input() const;

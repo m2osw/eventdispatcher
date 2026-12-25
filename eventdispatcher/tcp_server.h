@@ -49,7 +49,7 @@ public:
 
                         tcp_server(
                                   addr::addr const & address
-                                , int max_connections = MAX_CONNECTIONS
+                                , int max_connections = DEFAULT_MAX_CONNECTIONS
                                 , bool reuse_addr = false
                                 , bool auto_close = false);
                         tcp_server(tcp_server const &) = delete;
@@ -69,7 +69,7 @@ public:
     int                 get_last_accepted_socket() const;
 
 private:
-    int                 f_max_connections = MAX_CONNECTIONS;
+    int                 f_max_connections = DEFAULT_MAX_CONNECTIONS;
     int                 f_socket = -1;
     int                 f_port = -1;
     addr::addr          f_address = addr::addr();

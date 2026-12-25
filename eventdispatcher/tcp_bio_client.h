@@ -66,8 +66,7 @@ public:
 
                         tcp_bio_client(
                                   addr::addr const & address
-                                , mode_t mode = mode_t::MODE_PLAIN
-                                , tcp_bio_options const & opt = tcp_bio_options());
+                                , tcp_bio_client_options const & opt = tcp_bio_client_options());
                         tcp_bio_client(tcp_bio_client const & src) = delete;
     virtual             ~tcp_bio_client();
 

@@ -46,8 +46,8 @@ public:
 
                                 tcp_client_message_connection(
                                           addr::addr const & address
-                                        , mode_t const mode = mode_t::MODE_PLAIN
-                                        , bool const blocking = false);
+                                        , tcp_bio_client_options const & opts = tcp_bio_client_options()
+                                        , std::size_t input_buffer_size = 1024);
 
     // connection_with_send_message
     virtual bool                send_message(message & msg, bool cache = false) override;

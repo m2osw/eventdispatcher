@@ -25,6 +25,10 @@
  *
  * The class will also try to connect with the next address if more than one
  * is available.
+ *
+ * \todo
+ * Look at making this code much more multi-thread safe since it may use
+ * a thread to connect to the server that part needs full protection.
  */
 
 
@@ -109,8 +113,11 @@ public:
     public:
         typedef std::shared_ptr<messenger>      pointer_t;
 
-        messenger(tcp_client_permanent_message_connection * parent, tcp_bio_client::pointer_t client)
-            : tcp_server_client_message_connection(client)
+        messenger(
+                  tcp_client_permanent_message_connection * parent
+                , tcp_bio_client::pointer_t client
+                , std::size_t input_buffer_size)
+            : tcp_server_client_message_connection(client, input_buffer_size)
             , f_parent(parent)
         {
             set_name("tcp_client_permanent_message_connection_impl::messenger");
@@ -198,13 +205,11 @@ public:
     {
     public:
         runner(
-                      tcp_client_permanent_message_connection_impl * parent_impl
-                    , addr::addr::vector_t const & addresses
-                    , mode_t mode)
+                  tcp_client_permanent_message_connection_impl * parent_impl
+                , addr::addr::vector_t const & addresses)
             : cppthread::runner("background tcp_client_permanent_message_connection for asynchronous connections")
             , f_parent_impl(parent_impl)
             , f_addresses(addresses)
-            , f_mode(mode)
         {
         }
 
@@ -251,7 +256,7 @@ public:
                 // we cannot directly create the right type of
                 // object otherwise...)
                 //
-                f_tcp_connection = std::make_shared<tcp_bio_client>(f_addresses[f_index], f_mode);
+                f_tcp_connection = std::make_shared<tcp_bio_client>(f_addresses[f_index], f_parent_impl->get_opts());
                 return;
             }
             catch(failed_connecting const & e)
@@ -413,7 +418,6 @@ public:
         tcp_client_permanent_message_connection_impl *  f_parent_impl = nullptr;
         std::size_t                                     f_index = 0;
         addr::addr::vector_t const                      f_addresses;
-        mode_t const                                    f_mode;
         tcp_bio_client::pointer_t                       f_tcp_connection = tcp_bio_client::pointer_t();
         std::string                                     f_last_error = std::string();
     };
@@ -431,14 +435,19 @@ public:
      * \param[in] parent  A pointer to the owner of this
      * tcp_client_permanent_message_connection_impl object.
      * \param[in] addresses  The addresses we are to connect to.
-     * \param[in] mode  The mode used to connect.
+     * \param[in] opts  The various options used to connect.
+     * \param[in] input_buffer_size  The input buffer size to know how much
+     *                               we start buffering.
      */
     tcp_client_permanent_message_connection_impl(
                   tcp_client_permanent_message_connection * parent
                 , addr::addr::vector_t const & addresses
-                , mode_t mode)
+                , tcp_bio_client_options opts
+                , std::size_t input_buffer_size)
         : f_parent(parent)
-        , f_thread_runner(this, addresses, mode)
+        , f_opts(opts)
+        , f_input_buffer_size(input_buffer_size)
+        , f_thread_runner(this, addresses)
         , f_thread("background connection handler thread", &f_thread_runner)
     {
     }
@@ -649,7 +658,7 @@ public:
         }
         else
         {
-            f_messenger = std::make_shared<messenger>(f_parent, client);
+            f_messenger = std::make_shared<messenger>(f_parent, client, f_input_buffer_size);
 
             // add the messenger to the communicator
             //
@@ -783,8 +792,23 @@ public:
     }
 
 
+    /** \brief Get access to the user options.
+     *
+     * This function gives the implementation and its sub-classes access
+     * to the options without having to copy them everywhere.
+     *
+     * \return A constant reference to the user options.
+     */
+    tcp_bio_client_options const & get_opts() const
+    {
+        return f_opts;
+    }
+
+
 private:
     tcp_client_permanent_message_connection *   f_parent = nullptr;
+    tcp_bio_client_options const                f_opts;
+    std::size_t const                           f_input_buffer_size;
     thread_signal_handler::pointer_t            f_thread_done = thread_signal_handler::pointer_t();
     runner                                      f_thread_runner;
     cppthread::thread                           f_thread;
@@ -841,7 +865,8 @@ private:
  * computer, though, it certainly is important.
  *
  * \param[in] address  The address and port to connect to.
- * \param[in] mode  The mode to use to open the connection.
+ * \param[in] opts  The options used to open the TCP connection.
+ * \param[in] input_buffer_size  The size of the intermediate buffer.
  * \param[in] durations  The amount of time to wait before attempting a new
  *                       connection after a failure, in microseconds, or 0.
  * \param[in] use_thread  Whether a thread is used to connect to the
@@ -850,17 +875,19 @@ private:
  *                          on your permanent connection to communicator.
  */
 tcp_client_permanent_message_connection::tcp_client_permanent_message_connection(
-            addr::addr const & address
-          , mode_t mode
-          , pause_durations const & durations
-          , bool const use_thread
-          , std::string const & service_name)
+          addr::addr const & address
+        , tcp_bio_client_options const & opts
+        , std::size_t input_buffer_size
+        , pause_durations const & durations
+        , bool const use_thread
+        , std::string const & service_name)
     : timer(durations.initial_timer_value() * 1'000'000.0)
     , connection_with_send_message(service_name)
     , f_impl(std::make_shared<detail::tcp_client_permanent_message_connection_impl>(
                       this
                     , addr::addr::vector_t{address}
-                    , mode))
+                    , opts
+                    , input_buffer_size))
     , f_pause_durations(durations)
     , f_use_thread(use_thread)
 {
@@ -881,7 +908,8 @@ tcp_client_permanent_message_connection::tcp_client_permanent_message_connection
  * behaves the same way as the other constructor.
  *
  * \param[in] addresses  The addresses and ports to connect to.
- * \param[in] mode  The mode to use to open the connection.
+ * \param[in] opts  The options used to open the TCP connection.
+ * \param[in] input_buffer_size  The size of the intermediate buffer.
  * \param[in] durations  The amount of time to wait before attempting a new
  *                       connection after a failure, in microseconds, or 0.
  * \param[in] use_thread  Whether a thread is used to connect to the
@@ -890,17 +918,19 @@ tcp_client_permanent_message_connection::tcp_client_permanent_message_connection
  *                          on your permanent connection to communicator.
  */
 tcp_client_permanent_message_connection::tcp_client_permanent_message_connection(
-            addr::addr::vector_t const & addresses
-          , mode_t mode
-          , pause_durations const & durations
-          , bool const use_thread
-          , std::string const & service_name)
+          addr::addr::vector_t const & addresses
+        , tcp_bio_client_options const & opts
+        , std::size_t input_buffer_size
+        , pause_durations const & durations
+        , bool const use_thread
+        , std::string const & service_name)
     : timer(durations.initial_timer_value() * 1'000'000.0)
     , connection_with_send_message(service_name)
     , f_impl(std::make_shared<detail::tcp_client_permanent_message_connection_impl>(
                       this
                     , addresses
-                    , mode))
+                    , opts
+                    , input_buffer_size))
     , f_pause_durations(durations)
     , f_use_thread(use_thread)
 {
@@ -917,7 +947,8 @@ tcp_client_permanent_message_connection::tcp_client_permanent_message_connection
  * connection attempts.
  *
  * \param[in] address_ranges  The address ranges and ports to connect to.
- * \param[in] mode  The mode to use to open the connection.
+ * \param[in] opts  The options used to open the TCP connection.
+ * \param[in] input_buffer_size  The size of the intermediate buffer.
  * \param[in] durations  The amount of time to wait before attempting a new
  *                       connection after a failure, in microseconds, or 0.
  * \param[in] use_thread  Whether a thread is used to connect to the
@@ -926,17 +957,19 @@ tcp_client_permanent_message_connection::tcp_client_permanent_message_connection
  *                          on your permanent connection to communicator.
  */
 tcp_client_permanent_message_connection::tcp_client_permanent_message_connection(
-            addr::addr_range::vector_t const & address_ranges
-          , mode_t mode
-          , pause_durations const & durations
-          , bool const use_thread
-          , std::string const & service_name)
+          addr::addr_range::vector_t const & address_ranges
+        , tcp_bio_client_options const & opts
+        , std::size_t input_buffer_size
+        , pause_durations const & durations
+        , bool const use_thread
+        , std::string const & service_name)
     : timer(durations.initial_timer_value() * 1'000'000.0)
     , connection_with_send_message(service_name)
     , f_impl(std::make_shared<detail::tcp_client_permanent_message_connection_impl>(
                       this
                     , addr::to_addresses(address_ranges)
-                    , mode))
+                    , opts
+                    , input_buffer_size))
     , f_pause_durations(durations)
     , f_use_thread(use_thread)
 {
@@ -1019,7 +1052,7 @@ void tcp_client_permanent_message_connection::disconnect()
 }
 
 
-/** \brief Overload so we do not have to use namespace everywhere.
+/** \brief Overload so we do not have to use a sub-class everywhere.
  *
  * This function overloads the connection::mark_done() function so
  * we can call it without the need to use timer::mark_done()
@@ -1107,7 +1140,7 @@ void tcp_client_permanent_message_connection::process_timeout()
     // the counter is reset and we start with the first pause delay
     // as defined in f_pause[0]
     //
-    double delay(f_pause_durations.get_next_delay());
+    double const delay(f_pause_durations.get_next_delay());
     if(delay > 0.0)
     {
         set_timeout_delay(delay * 1'000'000.0);

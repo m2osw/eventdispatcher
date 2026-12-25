@@ -27,6 +27,11 @@
 // (TODO: move to .cpp once we have the impl!)
 #define OPENSSL_THREAD_DEFINES
 
+// self
+//
+#include    <eventdispatcher/tcp_bio_options.h>
+
+
 // C++
 //
 #include    <memory>
@@ -49,6 +54,7 @@ namespace detail
 class tcp_bio_client_impl
 {
 public:
+    tcp_bio_client_options      f_opts = tcp_bio_client_options();
     std::shared_ptr<SSL_CTX>    f_ssl_ctx = std::shared_ptr<SSL_CTX>();
     std::shared_ptr<BIO>        f_bio = std::shared_ptr<BIO>();
 };

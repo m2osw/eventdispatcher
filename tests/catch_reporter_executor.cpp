@@ -1716,12 +1716,13 @@ public:
 
     messenger_responder(
               addr::addr const & a
-            , ed::mode_t mode
+            , ed::tcp_bio_client_options const & opts
             , sequence_t sequence
             , int timeout = 500'000) // or ed::DEFAULT_PAUSE_BEFORE_RECONNECTING
         : tcp_client_permanent_message_connection(
               a
-            , mode
+            , opts
+            , 1024
             , timeout
             , true
             , "responder")  // service name
@@ -2012,10 +2013,10 @@ public:
         binary_responder(
                   permanent_binary_responder * parent
                 , addr::addr const & a
-                , ed::mode_t mode)
+                , ed::tcp_bio_client_options const & opts)
             : tcp_client_connection(
                   a
-                , mode)
+                , opts)
             , f_parent(parent)
         {
             set_name("binary_responder");       // connection name
@@ -2062,10 +2063,12 @@ public:
     {
         try
         {
+            ed::tcp_bio_client_options opts;
+            opts.set_mode(f_mode);
             f_responder = std::make_shared<binary_responder>(
                   this
                 , f_address
-                , f_mode);
+                , opts);
         }
         catch(ed::failed_connecting const & e)
         {
@@ -3193,7 +3196,7 @@ CATCH_TEST_CASE("reporter_executor_message", "[executor][reporter][message]")
         a.set_ipv4(ip);
         messenger_responder::pointer_t messenger(std::make_shared<messenger_responder>(
                   a
-                , ed::mode_t::MODE_PLAIN
+                , ed::tcp_bio_client_options()
                 , messenger_responder::sequence_t::SEQUENCE_ONE_MESSAGE));
         ed::communicator::instance()->add_connection(messenger);
         messenger_timer::pointer_t timer(std::make_shared<messenger_timer>(messenger));
@@ -3251,7 +3254,7 @@ CATCH_TEST_CASE("reporter_executor_message", "[executor][reporter][message]")
         a.set_ipv4(ip);
         messenger_responder::pointer_t messenger(std::make_shared<messenger_responder>(
                   a
-                , ed::mode_t::MODE_PLAIN
+                , ed::tcp_bio_client_options()
                 , messenger_responder::sequence_t::SEQUENCE_UNWANTED_MESSAGE));
         ed::communicator::instance()->add_connection(messenger);
         e->set_thread_done_callback([messenger]()
@@ -3288,7 +3291,7 @@ CATCH_TEST_CASE("reporter_executor_message", "[executor][reporter][message]")
         a.set_ipv4(ip);
         messenger_responder::pointer_t messenger(std::make_shared<messenger_responder>(
                   a
-                , ed::mode_t::MODE_PLAIN
+                , ed::tcp_bio_client_options()
                 , messenger_responder::sequence_t::SEQUENCE_UNWANTED_MESSAGE));
         ed::communicator::instance()->add_connection(messenger);
         e->set_thread_done_callback([messenger]()
@@ -3330,7 +3333,7 @@ CATCH_TEST_CASE("reporter_executor_message", "[executor][reporter][message]")
         a.set_ipv4(ip);
         messenger_responder::pointer_t messenger(std::make_shared<messenger_responder>(
                   a
-                , ed::mode_t::MODE_PLAIN
+                , ed::tcp_bio_client_options()
                 , messenger_responder::sequence_t::SEQUENCE_UNWANTED_MESSAGE));
         ed::communicator::instance()->add_connection(messenger);
         e->set_thread_done_callback([messenger]()
@@ -3372,7 +3375,7 @@ CATCH_TEST_CASE("reporter_executor_message", "[executor][reporter][message]")
         a.set_ipv4(ip);
         messenger_responder::pointer_t messenger(std::make_shared<messenger_responder>(
                   a
-                , ed::mode_t::MODE_PLAIN
+                , ed::tcp_bio_client_options()
                 , messenger_responder::sequence_t::SEQUENCE_TIMED_MESSAGE));
         ed::communicator::instance()->add_connection(messenger);
         e->set_thread_done_callback([messenger]()
@@ -3442,7 +3445,7 @@ CATCH_TEST_CASE("reporter_executor_message", "[executor][reporter][message]")
         a.set_ipv4(ip);
         messenger_responder::pointer_t messenger(std::make_shared<messenger_responder>(
                   a
-                , ed::mode_t::MODE_PLAIN
+                , ed::tcp_bio_client_options()
                 , messenger_responder::sequence_t::SEQUENCE_UNWANTED_MESSAGE));
         ed::communicator::instance()->add_connection(messenger);
         e->set_thread_done_callback([messenger]()
@@ -3489,7 +3492,7 @@ CATCH_TEST_CASE("reporter_executor_message", "[executor][reporter][message]")
         a.set_ipv4(ip);
         messenger_responder::pointer_t messenger(std::make_shared<messenger_responder>(
                   a
-                , ed::mode_t::MODE_PLAIN
+                , ed::tcp_bio_client_options()
                 , messenger_responder::sequence_t::SEQUENCE_READY_HELP_MESSAGE));
         ed::communicator::instance()->add_connection(messenger);
         messenger_timer::pointer_t timer(std::make_shared<messenger_timer>(messenger));
@@ -3560,7 +3563,7 @@ CATCH_TEST_CASE("reporter_executor_message", "[executor][reporter][message]")
         a.set_ipv4(ip);
         messenger_responder::pointer_t messenger(std::make_shared<messenger_responder>(
                   a
-                , ed::mode_t::MODE_PLAIN
+                , ed::tcp_bio_client_options()
                 , messenger_responder::sequence_t::SEQUENCE_ONE_MESSAGE));
         ed::communicator::instance()->add_connection(messenger);
         messenger_timer::pointer_t timer(std::make_shared<messenger_timer>(messenger));
@@ -3603,7 +3606,7 @@ CATCH_TEST_CASE("reporter_executor_message", "[executor][reporter][message]")
         a.set_ipv4(ip);
         messenger_responder::pointer_t messenger(std::make_shared<messenger_responder>(
                   a
-                , ed::mode_t::MODE_PLAIN
+                , ed::tcp_bio_client_options()
                 , messenger_responder::sequence_t::SEQUENCE_ONE_MESSAGE));
         ed::communicator::instance()->add_connection(messenger);
         messenger_timer::pointer_t timer(std::make_shared<messenger_timer>(messenger));
@@ -4991,7 +4994,7 @@ CATCH_TEST_CASE("reporter_executor_error", "[executor][reporter][error]")
         a.set_ipv4(ip);
         messenger_responder::pointer_t messenger(std::make_shared<messenger_responder>(
                   a
-                , ed::mode_t::MODE_PLAIN
+                , ed::tcp_bio_client_options()
                 , messenger_responder::sequence_t::SEQUENCE_ONE_MESSAGE));
         ed::communicator::instance()->add_connection(messenger);
         messenger_timer::pointer_t timer(std::make_shared<messenger_timer>(messenger));
@@ -5077,7 +5080,7 @@ CATCH_TEST_CASE("reporter_executor_error", "[executor][reporter][error]")
         a.set_ipv4(ip);
         messenger_responder::pointer_t messenger(std::make_shared<messenger_responder>(
                   a
-                , ed::mode_t::MODE_PLAIN
+                , ed::tcp_bio_client_options()
                 , messenger_responder::sequence_t::SEQUENCE_READY_THROW
                 , ed::DEFAULT_PAUSE_BEFORE_RECONNECTING));
         ed::communicator::instance()->add_connection(messenger);
@@ -5139,7 +5142,7 @@ CATCH_TEST_CASE("reporter_executor_error", "[executor][reporter][error]")
         a.set_ipv4(ip);
         messenger_responder::pointer_t messenger(std::make_shared<messenger_responder>(
                   a
-                , ed::mode_t::MODE_PLAIN
+                , ed::tcp_bio_client_options()
                 , messenger_responder::sequence_t::SEQUENCE_READY_THROW_WHAT));
         ed::communicator::instance()->add_connection(messenger);
         messenger_timer::pointer_t timer(std::make_shared<messenger_timer>(messenger));
@@ -5479,7 +5482,7 @@ CATCH_TEST_CASE("reporter_executor_error_message", "[executor][reporter][error]"
             a.set_ipv4(ip);
             messenger_responder::pointer_t messenger(std::make_shared<messenger_responder>(
                       a
-                    , ed::mode_t::MODE_PLAIN
+                    , ed::tcp_bio_client_options()
                     , messenger_responder::sequence_t::SEQUENCE_ONE_MESSAGE));
             ed::communicator::instance()->add_connection(messenger);
             messenger_timer::pointer_t timer(std::make_shared<messenger_timer>(messenger));
@@ -5530,7 +5533,7 @@ CATCH_TEST_CASE("reporter_executor_error_message", "[executor][reporter][error]"
         a.set_ipv4(ip);
         messenger_responder::pointer_t messenger(std::make_shared<messenger_responder>(
                   a
-                , ed::mode_t::MODE_PLAIN
+                , ed::tcp_bio_client_options()
                 , messenger_responder::sequence_t::SEQUENCE_ONE_MESSAGE));
         ed::communicator::instance()->add_connection(messenger);
         messenger_timer::pointer_t timer(std::make_shared<messenger_timer>(messenger));
@@ -5577,7 +5580,7 @@ CATCH_TEST_CASE("reporter_executor_error_message", "[executor][reporter][error]"
         a.set_ipv4(ip);
         messenger_responder::pointer_t messenger(std::make_shared<messenger_responder>(
                   a
-                , ed::mode_t::MODE_PLAIN
+                , ed::tcp_bio_client_options()
                 , messenger_responder::sequence_t::SEQUENCE_ONE_MESSAGE));
         ed::communicator::instance()->add_connection(messenger);
         messenger_timer::pointer_t timer(std::make_shared<messenger_timer>(messenger));

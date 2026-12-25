@@ -56,7 +56,7 @@ public:
 
                         local_stream_server_connection(
                                   addr::addr_unix const & address
-                                , int max_connections = MAX_CONNECTIONS
+                                , int max_connections = DEFAULT_MAX_CONNECTIONS
                                 , bool force_reuse_addr = false
                                 , bool close_on_exec = true);
     virtual             ~local_stream_server_connection();
@@ -73,8 +73,8 @@ public:
     virtual int         get_socket() const override;
 
 private:
-    addr::addr_unix          f_address = addr::addr_unix();
-    int                 f_max_connections = MAX_CONNECTIONS;
+    addr::addr_unix     f_address = addr::addr_unix();
+    int                 f_max_connections = DEFAULT_MAX_CONNECTIONS;
     snapdev::raii_fd_t  f_socket = snapdev::raii_fd_t();
     int                 f_accepted_socket = -1;
     bool                f_close_on_exec = false;

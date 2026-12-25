@@ -215,7 +215,9 @@ bool snaploggerd::init()
             , "127.0.0.1"
             , DEFAULT_TCP_PORT
             , "tcp"));
-        f_tcp_server = std::make_shared<tcp_logger_server>(listen);
+        ed::tcp_bio_server_options opts;
+        opts.set_reuse_addr();
+        f_tcp_server = std::make_shared<tcp_logger_server>(listen, opts);
         f_communicator->add_connection(f_tcp_server);
     }
 

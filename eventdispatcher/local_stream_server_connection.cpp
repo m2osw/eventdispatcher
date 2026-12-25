@@ -66,7 +66,7 @@ namespace ed
  * Fix docs.
  *
  * By default the server accepts a maximum of \p max_connections (set to
- * 0 or less to get the default tcp_server::MAX_CONNECTIONS) in its waiting queue.
+ * 0 or less to get the default tcp_server::DEFAULT_MAX_CONNECTIONS) in its waiting queue.
  * If you use the server and expect a low connection rate, you may want to
  * reduce the count to 5. Although some very busy servers use larger numbers.
  * This value gets clamped to a minimum of 5 and a maximum of 1,000.

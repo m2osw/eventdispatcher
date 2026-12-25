@@ -321,13 +321,11 @@ void ssl_trace(
  * cannot connect to the server.
  *
  * \param[in] address  The address of the server to connect to. It must be valid.
- * \param[in] mode  Whether to use SSL when connecting.
- * \param[in] opt  Additional options.
+ * \param[in] opts  Various options.
  */
 tcp_bio_client::tcp_bio_client(
               addr::addr const & address
-            , mode_t mode
-            , tcp_bio_options const & opt)
+            , tcp_bio_client_options const & opts)
     : f_address(address)
     , f_impl(std::make_shared<detail::tcp_bio_client_impl>())
 {
@@ -336,9 +334,11 @@ tcp_bio_client::tcp_bio_client(
         throw invalid_parameter("the default address is not valid for a client socket");
     }
 
+    f_impl->f_opts = opts;
+
     detail::bio_initialize();
 
-    switch(mode)
+    switch(f_impl->f_opts.get_mode())
     {
     case mode_t::MODE_SECURE:
     case mode_t::MODE_ALWAYS_SECURE:
@@ -360,15 +360,16 @@ tcp_bio_client::tcp_bio_client(
             // can be changed before calling this function using a
             // tcp_bio_options object
             //
-            SSL_CTX_set_verify_depth(ssl_ctx.get(), opt.get_verification_depth());
+            SSL_CTX_set_verify_depth(ssl_ctx.get(), f_impl->f_opts.get_verification_depth());
 
             // make sure SSL v2/3 is not used, also compression in SSL is
             // known to have security issues
             //
-            SSL_CTX_set_options(ssl_ctx.get(), opt.get_ssl_options());
+            SSL_CTX_set_options(ssl_ctx.get(), f_impl->f_opts.get_ssl_options());
 
             // limit the number of ciphers the connection can use
-            if(mode == mode_t::MODE_SECURE)
+            //
+            if(f_impl->f_opts.get_mode() == mode_t::MODE_SECURE)
             {
                 // this is used by local connections and we get a very strong
                 // algorithm anyway, but at this point I do not know why it
@@ -387,6 +388,7 @@ tcp_bio_client::tcp_bio_client(
 
             // load root certificates (correct path for Ubuntu?)
             // TODO: allow client to set the path to certificates
+            //
             if(SSL_CTX_load_verify_locations(ssl_ctx.get(), nullptr, "/etc/ssl/certs") != 1)
             {
                 detail::bio_log_errors();
@@ -395,7 +397,7 @@ tcp_bio_client::tcp_bio_client(
             //SSL_CTX_set_msg_callback(ssl_ctx.get(), ssl_trace);
             //SSL_CTX_set_msg_callback_arg(ssl_ctx.get(), this);
 
-            std::string const alpn(opt.get_alpn_buffer());
+            std::string const alpn(f_impl->f_opts.get_alpn_buffer());
             if(!alpn.empty())
             {
                 SSL_CTX_set_alpn_protos(
@@ -437,9 +439,9 @@ tcp_bio_client::tcp_bio_client(
             // setup the Server Name Indication (SNI)
             //
             bool using_sni(false);
-            if(opt.get_sni())
+            if(f_impl->f_opts.get_sni())
             {
-                std::string host(opt.get_host());
+                std::string host(f_impl->f_opts.get_host());
                 if(host.empty()
                 && !address.is_hostname_an_ip())
                 {
@@ -520,7 +522,7 @@ tcp_bio_client::tcp_bio_client(
             //
             if(SSL_get_verify_result(ssl) != X509_V_OK)
             {
-                if(mode != mode_t::MODE_SECURE)
+                if(f_impl->f_opts.get_mode() != mode_t::MODE_SECURE)
                 {
                     detail::bio_log_errors();
                     throw initialization_error("peer certificate could not be verified");
@@ -545,7 +547,7 @@ tcp_bio_client::tcp_bio_client(
                 }
                 else
                 {
-                    f_alpn = opt.get_default_alpn();
+                    f_alpn = f_impl->f_opts.get_default_alpn();
                 }
             }
 
@@ -605,7 +607,7 @@ tcp_bio_client::tcp_bio_client(
 
     }
 
-    if(opt.get_keepalive())
+    if(f_impl->f_opts.get_keepalive())
     {
         // retrieve the socket (we are still in the constructor so avoid
         // calling other functions...)

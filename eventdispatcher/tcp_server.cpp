@@ -105,7 +105,7 @@ tcp_server::tcp_server(
     : f_address(address)
     , f_auto_close(auto_close)
 {
-    f_max_connections = std::clamp(max_connections <= 0 ? MAX_CONNECTIONS : max_connections, 5, 1000);
+    f_max_connections = std::clamp(max_connections <= 0 ? DEFAULT_MAX_CONNECTIONS : max_connections, 5, 1000);
 
     f_socket = f_address.create_socket(
                   (reuse_addr

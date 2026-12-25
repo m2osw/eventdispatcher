@@ -27,6 +27,7 @@
 // self
 //
 #include    <eventdispatcher/tcp_bio_client.h>
+#include    <eventdispatcher/tcp_bio_options.h>
 #include    <eventdispatcher/utils.h>
 
 
@@ -61,11 +62,7 @@ public:
 
                                 tcp_bio_server(
                                       addr::addr const & address
-                                    , int max_connections
-                                    , bool reuse_addr
-                                    , std::string const & certificate
-                                    , std::string const & private_key
-                                    , mode_t mode);
+                                    , tcp_bio_server_options const & opts);
     virtual                     ~tcp_bio_server();
 
     addr::addr                  get_address() const;

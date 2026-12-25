@@ -80,10 +80,12 @@ namespace detail
 {
 
 
+
 class tcp_bio_server_impl
 {
 public:
-    int                         f_max_connections = MAX_CONNECTIONS;
+    tcp_bio_server_options      f_opts = tcp_bio_server_options();
+    int                         f_max_connections = DEFAULT_MAX_CONNECTIONS;
     std::shared_ptr<SSL_CTX>    f_ssl_ctx = std::shared_ptr<SSL_CTX>();
     std::shared_ptr<BIO>        f_listen = std::shared_ptr<BIO>();
     bool                        f_keepalive = true;
@@ -91,7 +93,51 @@ public:
 };
 
 
+
+} // namespace detail
+
+
+namespace
+{
+
+
+
+int tcp_bio_alpn_select(
+      SSL * ssl
+    , unsigned char const ** out
+    , unsigned char * outlen
+    , unsigned char const * in
+    , unsigned int inlen
+    , void * arg)
+{
+    snapdev::NOT_USED(ssl);
+
+    detail::tcp_bio_server_impl const * impl(static_cast<detail::tcp_bio_server_impl const *>(arg));
+
+    // get ALPN list if available
+    //
+    std::string const server_protocols(impl->f_opts.get_alpn_buffer());
+    if(!server_protocols.empty()
+    && SSL_select_next_proto(
+              const_cast<unsigned char **>(out)
+            , outlen
+            , reinterpret_cast<unsigned char const *>(server_protocols.data())
+            , server_protocols.length()
+            , in
+            , inlen) == OPENSSL_NPN_NEGOTIATED)
+    {
+        return SSL_TLSEXT_ERR_OK;
+    }
+
+    // no overlap; return SSL_TLSEXT_ERR_NOACK to allow server's default
+    //
+    return SSL_TLSEXT_ERR_NOACK;
 }
+
+
+
+} // no namespace
+
 
 
 /** \class tcp_bio_server
@@ -134,18 +180,19 @@ public:
  */
 tcp_bio_server::tcp_bio_server(
           addr::addr const & address
-        , int max_connections
-        , bool reuse_addr
-        , std::string const & certificate
-        , std::string const & private_key
-        , mode_t mode)
+        , tcp_bio_server_options const & opts)
+                                    //, int max_connections
+                                    //, bool reuse_addr
+                                    //, std::string const & certificate
+                                    //, std::string const & private_key
+                                    //, mode_t mode);
     : f_impl(std::make_shared<detail::tcp_bio_server_impl>())
 {
-    f_impl->f_max_connections = std::clamp(max_connections <= 0 ? MAX_CONNECTIONS : max_connections, 5, 1000);
+    f_impl->f_opts = opts;
 
     detail::bio_initialize();
 
-    switch(mode)
+    switch(f_impl->f_opts.get_mode())
     {
     case mode_t::MODE_ALWAYS_SECURE:
     case mode_t::MODE_SECURE:
@@ -154,62 +201,55 @@ tcp_bio_server::tcp_bio_server(
             //
             //        man BIO_f_ssl
             //
-            if(certificate.empty()
-            || private_key.empty())
+            if(f_impl->f_opts.get_certificate().empty()
+            || f_impl->f_opts.get_private_key().empty())
             {
-                throw initialization_error("with MODE_SECURE you must specify a certificate and a private_key filename");
+                snaplogger::message msg(snaplogger::severity_t::SEVERITY_ERROR);
+                msg << "with MODE_SECURE or MODE_ALWAYS_SECURE, you must specify certificate and private_key filenames.";
+                throw initialization_error(msg.str());
             }
 
-            std::shared_ptr<SSL_CTX> ssl_ctx; // use reset(), see SNAP-507
-            ssl_ctx.reset(SSL_CTX_new(SSLv23_server_method()), detail::ssl_ctx_deleter);
-            if(!ssl_ctx)
+            f_impl->f_ssl_ctx.reset(SSL_CTX_new(SSLv23_server_method()), detail::ssl_ctx_deleter);
+            if(!f_impl->f_ssl_ctx)
             {
                 detail::bio_log_errors();
-                throw initialization_error("failed creating an SSL_CTX server object");
+                throw initialization_error("failed creating an SSL_CTX server object.");
             }
 
-            SSL_CTX_set_cipher_list(ssl_ctx.get(), "ALL");//"HIGH:!aNULL:!kRSA:!PSK:!SRP:!MD5:!RC4");
+            SSL_CTX_set_alpn_select_cb(f_impl->f_ssl_ctx.get(), tcp_bio_alpn_select, f_impl.get());
+
+            SSL_CTX_set_cipher_list(f_impl->f_ssl_ctx.get(), "ALL");//"HIGH:!aNULL:!kRSA:!PSK:!SRP:!MD5:!RC4");
 
             // Assign the certificate to the SSL context
             //
             // TBD: we may want to use SSL_CTX_use_certificate_file() instead
             //      (i.e. not the "chained" version)
             //
-            if(!SSL_CTX_use_certificate_chain_file(ssl_ctx.get(), certificate.c_str()))
+            if(!SSL_CTX_use_certificate_chain_file(f_impl->f_ssl_ctx.get(), f_impl->f_opts.get_certificate().c_str()))
             {
                 detail::bio_log_errors();
-                throw initialization_error("failed initializing an SSL_CTX server object certificate");
+                throw initialization_error("failed initializing an SSL_CTX server object certificate.");
             }
 
             // Assign the private key to the SSL context
             //
-            if(!SSL_CTX_use_PrivateKey_file(ssl_ctx.get(), private_key.c_str(), SSL_FILETYPE_PEM))
+            if(!SSL_CTX_use_PrivateKey_file(f_impl->f_ssl_ctx.get(), f_impl->f_opts.get_private_key().c_str(), SSL_FILETYPE_PEM))
             {
-                // on failure, try again again with the RSA version, just in case
-                // (probably useless?)
-                //
-#if OPENSSL_VERSION_NUMBER < 0x30000020L
-                if(!SSL_CTX_use_RSAPrivateKey_file(ssl_ctx.get(), private_key.c_str(), SSL_FILETYPE_PEM))
-                {
-#endif
-                    detail::bio_log_errors();
-                    throw initialization_error("failed initializing an SSL_CTX server object private key");
-#if OPENSSL_VERSION_NUMBER < 0x30000020L
-                }
-#endif
+                detail::bio_log_errors();
+                throw initialization_error("failed initializing an SSL_CTX server object private key.");
             }
 
             // Verify that the private key and certificate are a match
             //
-            if(!SSL_CTX_check_private_key(ssl_ctx.get()))
+            if(!SSL_CTX_check_private_key(f_impl->f_ssl_ctx.get()))
             {
                 detail::bio_log_errors();
-                throw initialization_error("failed initializing an SSL_CTX server object private key");
+                throw initialization_error("failed an SSL_CTX server object private key check.");
             }
 
             // create a BIO connection with SSL
             //
-            std::unique_ptr<BIO, void (*)(BIO *)> bio(BIO_new_ssl(ssl_ctx.get(), 0), detail::bio_deleter);
+            std::unique_ptr<BIO, void (*)(BIO *)> bio(BIO_new_ssl(f_impl->f_ssl_ctx.get(), 0), detail::bio_deleter);
             if(bio == nullptr)
             {
                 detail::bio_log_errors();
@@ -238,16 +278,41 @@ tcp_bio_server::tcp_bio_server(
             SSL_set_mode(ssl, SSL_MODE_AUTO_RETRY);
 
             // create a listening connection
+            // use reset(), see SNAP-507
             //
-            std::shared_ptr<BIO> socket;  // use reset(), see SNAP-507
-            socket.reset(BIO_new_accept(address.to_ipv4or6_string(addr::STRING_IP_BRACKET_ADDRESS | addr::STRING_IP_PORT).c_str()), detail::bio_deleter);
-            if(socket == nullptr)
+            f_impl->f_listen.reset(BIO_new_accept(address.to_ipv4or6_string(addr::STRING_IP_BRACKET_ADDRESS | addr::STRING_IP_PORT).c_str()), detail::bio_deleter);
+            if(f_impl->f_listen == nullptr)
             {
                 detail::bio_log_errors();
                 throw initialization_error("failed initializing a BIO server object");
             }
 
-            BIO_set_bind_mode(socket.get(), reuse_addr ? BIO_BIND_REUSEADDR : BIO_BIND_NORMAL);
+            int c(-1);
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wold-style-cast"
+            BIO_get_fd(f_impl->f_listen.get(), &c);
+#pragma GCC diagnostic pop
+            if(c < 0)
+            {
+                snaplogger::message msg(snaplogger::severity_t::SEVERITY_ERROR);
+                msg << "secure: bind() failed to connect to "
+                    << address;
+                throw initialization_error(msg.str());
+            }
+
+            if(f_impl->f_opts.get_reuse_port())
+            {
+                int reuse_port(1);
+                socklen_t const reuse_port_len(sizeof(reuse_port));
+                if(setsockopt(c, SOL_SOCKET, SO_REUSEPORT, &reuse_port, reuse_port_len) != 0)
+                {
+                    SNAP_LOG_WARNING
+                        << "an error occurred trying to mark server socket with SO_REUSEPORT."
+                        << SNAP_LOG_SEND;
+                }
+            }
+
+            BIO_set_bind_mode(f_impl->f_listen.get(), f_impl->f_opts.get_reuse_addr() ? BIO_BIND_REUSEADDR : BIO_BIND_NORMAL);
 
             // Attach the SSL bio to the listening BIO, this means whenever
             // a new connection is accepted, it automatically attaches it to
@@ -255,7 +320,7 @@ tcp_bio_server::tcp_bio_server(
             //
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wold-style-cast"
-            BIO_set_accept_bios(socket.get(), bio.get());
+            BIO_set_accept_bios(f_impl->f_listen.get(), bio.get());
 #pragma GCC diagnostic pop
 
             // WARNING: the listen object takes ownership of the `bio`
@@ -269,33 +334,24 @@ tcp_bio_server::tcp_bio_server(
             // I called BIO_do_accept() before, but this looks cleaner
             // (although both calls do the same thing)
             //
-            int const r(BIO_do_connect(socket.get()));
+            int const r(BIO_do_connect(f_impl->f_listen.get()));
             if(r <= 0)
             {
                 detail::bio_log_errors();
                 throw initialization_error("failed initializing the secure BIO server socket to listen for client connections");
             }
 
-            int c(-1);
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wold-style-cast"
-            BIO_get_fd(socket.get(), &c);
-#pragma GCC diagnostic pop
-            if(c < 0)
-            {
-                std::stringstream ss;
-                ss << "secure: bind() failed to connect to "
-                   << address;
-                throw initialization_error(ss.str());
-            }
-            int const l(listen(c, f_impl->f_max_connections));
+            int const l(listen(c, f_impl->f_opts.get_max_connections()));
             if(l != 0)
             {
-                SNAP_LOG_CONFIGURATION
-                    << "failed setting the socket backlog to "
-                    << f_impl->f_max_connections
-                    << '.'
-                    << SNAP_LOG_SEND;
+                int const e(errno);
+                snaplogger::message msg(snaplogger::severity_t::SEVERITY_ERROR);
+                msg << "failed listening to socket (errno: "
+                    << e
+                    << ", "
+                    << strerror(e)
+                    << ").";
+                throw initialization_error(msg.str());
             }
             int error_code(ENOTCONN);
             socklen_t error_code_size = sizeof(error_code);
@@ -306,19 +362,15 @@ tcp_bio_server::tcp_bio_server(
             }
             if(error_code != 0)
             {
-                std::stringstream ss;
-                ss << "secure: bind() failed to connect to "
-                   << address
-                   << " and reported error #"
-                   << error_code
-                   << ", "
-                   << strerror(error_code);
-                throw initialization_error(ss.str());
+                snaplogger::message msg(snaplogger::severity_t::SEVERITY_ERROR);
+                msg << "secure: bind() failed to connect to "
+                    << address
+                    << " and reported error #"
+                    << error_code
+                    << ", "
+                    << strerror(error_code);
+                throw initialization_error(msg.str());
             }
-
-            // it worked, save the results
-            f_impl->f_ssl_ctx.swap(ssl_ctx);
-            f_impl->f_listen.swap(socket);
 
             // secure connection ready
         }
@@ -326,23 +378,48 @@ tcp_bio_server::tcp_bio_server(
 
     case mode_t::MODE_PLAIN:
         {
-            std::shared_ptr<BIO> socket; // use reset(), see SNAP-507
-            std::string addr_str(address.to_ipv4or6_string(addr::STRING_IP_BRACKET_ADDRESS | addr::STRING_IP_PORT));
-            socket.reset(BIO_new_accept(addr_str.c_str()), detail::bio_deleter);
-            if(socket == nullptr)
+            std::string const addr_str(address.to_ipv4or6_string(addr::STRING_IP_BRACKET_ADDRESS | addr::STRING_IP_PORT));
+            f_impl->f_listen.reset(BIO_new_accept(addr_str.c_str()), detail::bio_deleter);
+            if(f_impl->f_listen == nullptr)
             {
                 detail::bio_log_errors();
                 throw initialization_error("failed initializing a BIO server object");
             }
 
-            BIO_set_bind_mode(socket.get(), BIO_BIND_REUSEADDR);
+            int c(-1);
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wold-style-cast"
+            BIO_get_fd(f_impl->f_listen.get(), &c);
+#pragma GCC diagnostic pop
+            if(c < 0)
+            {
+                snaplogger::message msg(snaplogger::severity_t::SEVERITY_ERROR);
+                msg << "plain: bind() failed to connect to "
+                    << address
+                    << '.';
+                throw initialization_error(msg.str());
+            }
+
+            if(f_impl->f_opts.get_reuse_port())
+            {
+                int reuse_port(1);
+                socklen_t const reuse_port_len(sizeof(reuse_port));
+                if(setsockopt(c, SOL_SOCKET, SO_REUSEPORT, &reuse_port, reuse_port_len) != 0)
+                {
+                    SNAP_LOG_WARNING
+                        << "an error occurred trying to mark server socket with SO_REUSEPORT."
+                        << SNAP_LOG_SEND;
+                }
+            }
+
+            BIO_set_bind_mode(f_impl->f_listen.get(), f_impl->f_opts.get_reuse_addr() ? BIO_BIND_REUSEADDR : BIO_BIND_NORMAL);
 
             // Call bind() and listen() on the socket
             //
             // I called BIO_do_accept() before, but this looks cleaner
             // (although both calls do the same thing)
             //
-            int const r(BIO_do_connect(socket.get()));
+            int const r(BIO_do_connect(f_impl->f_listen.get()));
             if(r <= 0)
             {
                 detail::bio_log_errors();
@@ -352,26 +429,17 @@ tcp_bio_server::tcp_bio_server(
                     + ").");
             }
 
-            int c(-1);
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wold-style-cast"
-            BIO_get_fd(socket.get(), &c);
-#pragma GCC diagnostic pop
-            if(c < 0)
-            {
-                std::stringstream ss;
-                ss << "plain: bind() failed to connect to "
-                   << address;
-                throw initialization_error(ss.str());
-            }
-            int const l(listen(c, f_impl->f_max_connections));
+            int const l(listen(c, f_impl->f_opts.get_max_connections()));
             if(l != 0)
             {
-                SNAP_LOG_CONFIGURATION
-                    << "failed setting the socket backlog to "
-                    << f_impl->f_max_connections
-                    << '.'
-                    << SNAP_LOG_SEND;
+                int const e(errno);
+                snaplogger::message msg(snaplogger::severity_t::SEVERITY_ERROR);
+                msg << "plain: failed listening to socket (errno: "
+                    << e
+                    << ", "
+                    << strerror(e)
+                    << ").";
+                throw initialization_error(msg.str());
             }
             int error_code(ENOTCONN);
             socklen_t error_code_size = sizeof(error_code);
@@ -391,10 +459,6 @@ tcp_bio_server::tcp_bio_server(
                    << strerror(error_code);
                 throw initialization_error(ss.str());
             }
-
-            // it worked, save the results
-            //
-            f_impl->f_listen.swap(socket);
         }
         break;
 
@@ -653,9 +717,9 @@ tcp_bio_client::pointer_t tcp_bio_server::accept()
         {
             // if this call fails, we ignore the error, but still log the event
             //
-            int optval(1);
-            socklen_t const optlen(sizeof(optval));
-            if(setsockopt(socket, SOL_SOCKET, SO_KEEPALIVE, &optval, optlen) != 0)
+            int keep_alive(1);
+            socklen_t const keep_alive_len(sizeof(keep_alive));
+            if(setsockopt(socket, SOL_SOCKET, SO_KEEPALIVE, &keep_alive, keep_alive_len) != 0)
             {
                 SNAP_LOG_WARNING
                     << "tcp_bio_server::accept(): an error occurred trying"
@@ -728,6 +792,24 @@ tcp_bio_client::pointer_t tcp_bio_server::accept()
             << cipher_bits
             << " bits of encryption."
             << SNAP_LOG_SEND;
+    }
+
+    unsigned char const * alpn(nullptr);
+    unsigned int alpn_len(0);
+    SSL_get0_alpn_selected(ssl, &alpn, &alpn_len);
+    if(alpn != nullptr)
+    {
+        client->f_alpn = std::string(reinterpret_cast<char const *>(alpn), alpn_len);
+
+        SNAP_LOG_DEBUG
+            << "client sent a matching ALPN code: \""
+            << client->f_alpn
+            << "\"."
+            << SNAP_LOG_SEND;
+    }
+    else
+    {
+        client->f_alpn = f_impl->f_opts.get_default_alpn();
     }
 
     return client;

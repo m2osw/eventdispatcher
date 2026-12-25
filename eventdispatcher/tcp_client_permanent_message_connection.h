@@ -67,19 +67,22 @@ public:
 
                                 tcp_client_permanent_message_connection(
                                           addr::addr const & address
-                                        , mode_t mode = mode_t::MODE_PLAIN
+                                        , tcp_bio_client_options const & opts = tcp_bio_client_options()
+                                        , std::size_t input_buffer_size = 1024
                                         , pause_durations const & durations = DEFAULT_PAUSE_BEFORE_RECONNECTING
                                         , bool const use_thread = true
                                         , std::string const & service_name = std::string());
                                 tcp_client_permanent_message_connection(
                                           addr::addr::vector_t const & addresses
-                                        , mode_t mode = mode_t::MODE_PLAIN
+                                        , tcp_bio_client_options const & opts = tcp_bio_client_options()
+                                        , std::size_t input_buffer_size = 1024
                                         , pause_durations const & durations = DEFAULT_PAUSE_BEFORE_RECONNECTING
                                         , bool const use_thread = true
                                         , std::string const & service_name = std::string());
                                 tcp_client_permanent_message_connection(
                                           addr::addr_range::vector_t const & address_ranges
-                                        , mode_t mode = mode_t::MODE_PLAIN
+                                        , tcp_bio_client_options const & opts = tcp_bio_client_options()
+                                        , std::size_t input_buffer_size = 1024
                                         , pause_durations const & durations = DEFAULT_PAUSE_BEFORE_RECONNECTING
                                         , bool const use_thread = true
                                         , std::string const & service_name = std::string());

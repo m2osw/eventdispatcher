@@ -54,14 +54,10 @@ namespace snaplogger_daemon
 
 
 
-tcp_logger_server::tcp_logger_server(addr::addr const & listen)
-    : tcp_server_connection(
-              listen
-            , std::string()
-            , std::string()
-            , ed::mode_t::MODE_PLAIN
-            , -1
-            , true)
+tcp_logger_server::tcp_logger_server(
+          addr::addr const & listen
+        , ed::tcp_bio_server_options const & opts)
+    : tcp_server_connection(listen, opts)
     , f_communicator(ed::communicator::instance())
 {
 }

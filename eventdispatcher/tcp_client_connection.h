@@ -45,8 +45,7 @@ public:
 
                                 tcp_client_connection(
                                       addr::addr const & address
-                                    , mode_t mode = mode_t::MODE_PLAIN
-                                    , tcp_bio_options const & opt = tcp_bio_options());
+                                    , tcp_bio_client_options const & opt = tcp_bio_client_options());
 
     addr::addr const &          get_remote_address() const;
 

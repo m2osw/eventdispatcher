@@ -17,25 +17,9 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 /** \file
- * \brief Implementation of the Snap Communicator class.
+ * \brief Implementation of a messenger class.
  *
- * This class wraps the C poll() interface in a C++ object with many types
- * of objects:
- *
- * \li Server Connections; for software that want to offer a port to
- *     which clients can connect to; the server will call accept()
- *     once a new client connection is ready; this results in a
- *     Server/Client connection object
- * \li Client Connections; for software that want to connect to
- *     a server; these expect the IP address and port to connect to
- * \li Server/Client Connections; for the server when it accepts a new
- *     connection; in this case the server gets a socket from accept()
- *     and creates one of these objects to handle the connection
- *
- * Using the poll() function is the easiest and allows us to listen
- * on pretty much any number of sockets (on my server it is limited
- * at 16,768 and frankly over 1,000 we probably will start to have
- * real slowness issues on small VPN servers.)
+ * This class handles messages that a server receives from a client.
  */
 
 // self
@@ -75,13 +59,16 @@ namespace ed
 /** \brief Initializes a client to read messages from a socket.
  *
  * This implementation creates a message in/out client.
- * This is the most useful client in our Snap! Communicator
+ * This is one of the most useful clients in our eventdispatcher
  * as it directly sends and receives messages.
  *
  * \param[in] client  The client representing the in/out socket.
+ * \param[in] input_buffer_size  Size of the memory input buffer in bytes.
  */
-tcp_server_client_message_connection::tcp_server_client_message_connection(tcp_bio_client::pointer_t client)
-    : tcp_server_client_buffer_connection(client)
+tcp_server_client_message_connection::tcp_server_client_message_connection(
+          tcp_bio_client::pointer_t client
+        , std::size_t input_buffer_size)
+    : tcp_server_client_buffer_connection(client, input_buffer_size)
 {
     // make sure the socket is defined and well
     //

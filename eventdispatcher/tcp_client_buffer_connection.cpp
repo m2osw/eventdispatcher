@@ -84,21 +84,17 @@ namespace ed
  * can automatically be dispatcher to your callbacks.
  *
  * \param[in] address  The address to connect to.
- * \param[in] mode  The mode to connect as (PLAIN or SECURE).
- * \param[in] blocking  If true, keep a blocking socket, other non-blocking.
- * \param[in] opt  Additional options.
+ * \param[in] opts  Additional options.
  * \param[in] input_buffer_size  Size of the memory input buffer in bytes.
  */
 tcp_client_buffer_connection::tcp_client_buffer_connection(
               addr::addr const & address
-            , mode_t const mode
-            , bool const blocking
-            , tcp_bio_options const & opt
+            , tcp_bio_client_options const & opts
             , std::size_t input_buffer_size)
-    : tcp_client_connection(address, mode, opt)
+    : tcp_client_connection(address, opts)
     , f_input(input_buffer_size)
 {
-    if(!blocking)
+    if(opts.get_non_blocking())
     {
         non_blocking();
     }
